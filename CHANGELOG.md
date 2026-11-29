@@ -5,6 +5,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `InitializeModuleFolderForDeltaReport` in `.build/DscConfigurationTasks.ps1` no
+  longer silently ignores module copy failures. A failed `Copy-Item` now
+  throws immediately, naming the module (`$_.BaseName`), instead of letting
+  the task finish with a stale preinstalled module that could cause
+  `New-M365DSCDeltaReport` to generate and publish an incorrect report.
+
 ### Added
 
 - Initial Upload
@@ -56,6 +64,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   this project does not hit yet: `DscBuildHelpers` writes an empty block for the
   nullable properties of the embedded types of `Microsoft365DSC` 2.x, so a
   node cannot set `DefaultUserRolePermissions` until it unwraps them.
+- Add a tenant delta-report workflow to compare exported Microsoft365DSC
+  configurations across source and destination tenants. The new `deltaReport`
+  Invoke-Build workflow in `build.yaml`, the `NewM365DscDeltaReport` task in
+  `.build/DscConfigurationTasks.ps1`, the merger in `.build/Export/DeltaReport.ps1`,
+  and the `pipelines/deltaReport.yml` pipeline now download the export output,
+  merge each tenant's configuration files with `Join-M365DSCConfiguration`,
+  generate HTML drift reports with `New-M365DSCDeltaReport`, and publish the
+  resulting `output/DeltaReport` artifact.
 
 ### Changed
 
