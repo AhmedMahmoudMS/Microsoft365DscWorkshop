@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The `deltaReport` pipeline no longer logs the full process environment, and its
+  merged tenant configurations are kept in a temporary directory instead of
+  being included in the published report artifact.
 - `InitializeModuleFolderForDeltaReport` in `.build/DscConfigurationTasks.ps1` no
   longer silently ignores module copy failures. A failed `Copy-Item` now
   throws immediately, naming the module (`$_.BaseName`), instead of letting

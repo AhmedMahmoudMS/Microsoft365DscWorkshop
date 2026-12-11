@@ -46,84 +46,93 @@ task NewM365DscDeltaReport {
 
     Write-Host "Found $($tenants.Count) tenant(s) in the input directory." -ForegroundColor Yellow
 
-    $stagingDirectory = Join-Path -Path $reportDirectory -ChildPath '_staging'
+    $stagingDirectory = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath "M365DSCDeltaReport_$([guid]::NewGuid().ToString('N'))"
     if (Test-Path -Path $reportDirectory)
     {
         Remove-Item -Path $reportDirectory -Recurse -Force
     }
+    New-Item -Path $reportDirectory -ItemType Directory -Force | Out-Null
     New-Item -Path $stagingDirectory -ItemType Directory -Force | Out-Null
 
-    $mergedConfigurations = @{}
-
-    foreach ($tenant in $tenants)
+    try
     {
-        $tenantName = Split-Path -Path $tenant.Name -Leaf
-        Write-Host "Merging $($tenant.Count) configuration file(s) of tenant '$tenantName'" -ForegroundColor Yellow
+        $mergedConfigurations = @{}
 
-        $tenantStagingDirectory = Join-Path -Path $stagingDirectory -ChildPath $tenantName
-        New-Item -Path $tenantStagingDirectory -ItemType Directory -Force | Out-Null
-
-        #Join-M365DSCConfiguration merges all configurations of one folder into the base file, so the nested export structure has to be flattened first.
-        $baseConfigurationFile = 'M365TenantConfig.ps1'
-        $isBaseConfiguration = $true
-        foreach ($configurationFile in ($tenant.Group | Sort-Object -Property FullName))
+        foreach ($tenant in $tenants)
         {
-            $targetName = if ($isBaseConfiguration)
-            {
-                $baseConfigurationFile
-            }
-            else
-            {
-                "$($configurationFile.Directory.Name).ps1"
-            }
-            $isBaseConfiguration = $false
+            $tenantName = Split-Path -Path $tenant.Name -Leaf
+            Write-Host "Merging $($tenant.Count) configuration file(s) of tenant '$tenantName'" -ForegroundColor Yellow
 
-            Copy-Item -Path $configurationFile.FullName -Destination (Join-Path -Path $tenantStagingDirectory -ChildPath $targetName) -Force
+            $tenantStagingDirectory = Join-Path -Path $stagingDirectory -ChildPath $tenantName
+            New-Item -Path $tenantStagingDirectory -ItemType Directory -Force | Out-Null
+
+            #Join-M365DSCConfiguration merges all configurations of one folder into the base file, so the nested export structure has to be flattened first.
+            $baseConfigurationFile = 'M365TenantConfig.ps1'
+            $isBaseConfiguration = $true
+            foreach ($configurationFile in ($tenant.Group | Sort-Object -Property FullName))
+            {
+                $targetName = if ($isBaseConfiguration)
+                {
+                    $baseConfigurationFile
+                }
+                else
+                {
+                    "$($configurationFile.Directory.Name).ps1"
+                }
+                $isBaseConfiguration = $false
+
+                Copy-Item -Path $configurationFile.FullName -Destination (Join-Path -Path $tenantStagingDirectory -ChildPath $targetName) -Force
+            }
+
+            #Join-M365DSCConfiguration returns the merged configuration as a string instead of writing it to disk.
+            $mergedConfiguration = Join-M365DSCConfiguration -ConfigurationFile $baseConfigurationFile -ConfigurationPath $tenantStagingDirectory
+
+            if ([System.String]::IsNullOrWhiteSpace($mergedConfiguration))
+            {
+                Write-Error "Join-M365DSCConfiguration returned an empty configuration for tenant '$tenantName'." -ErrorAction Stop
+            }
+
+            $tenantConfigurationPath = Join-Path -Path $stagingDirectory -ChildPath "$tenantName.ps1"
+            Set-Content -Path $tenantConfigurationPath -Value $mergedConfiguration -Encoding utf8 -Force
+            $mergedConfigurations.Add($tenantName, $tenantConfigurationPath)
+
+            Write-Host "    Merged configuration written to '$tenantConfigurationPath'." -ForegroundColor Green
         }
 
-        #Join-M365DSCConfiguration returns the merged configuration as a string instead of writing it to disk.
-        $mergedConfiguration = Join-M365DSCConfiguration -ConfigurationFile $baseConfigurationFile -ConfigurationPath $tenantStagingDirectory
-
-        if ([System.String]::IsNullOrWhiteSpace($mergedConfiguration))
+        if (-not $mergedConfigurations.ContainsKey($sourceTenant))
         {
-            Write-Error "Join-M365DSCConfiguration returned an empty configuration for tenant '$tenantName'." -ErrorAction Stop
+            Write-Error "The source tenant '$sourceTenant' was not found in '$inputDirectory'. Available tenants: $($mergedConfigurations.Keys -join ', ')." -ErrorAction Stop
         }
 
-        $tenantConfigurationPath = Join-Path -Path $reportDirectory -ChildPath "$tenantName.ps1"
-        Set-Content -Path $tenantConfigurationPath -Value $mergedConfiguration -Encoding utf8 -Force
-        $mergedConfigurations.Add($tenantName, $tenantConfigurationPath)
-
-        Write-Host "    Merged configuration written to '$tenantConfigurationPath'." -ForegroundColor Green
-    }
-
-    Remove-Item -Path $stagingDirectory -Recurse -Force
-
-    if (-not $mergedConfigurations.ContainsKey($sourceTenant))
-    {
-        Write-Error "The source tenant '$sourceTenant' was not found in '$inputDirectory'. Available tenants: $($mergedConfigurations.Keys -join ', ')." -ErrorAction Stop
-    }
-
-    $destinationTenants = $mergedConfigurations.Keys | Where-Object { $_ -ne $sourceTenant } | Sort-Object
-    if (-not $destinationTenants)
-    {
-        Write-Error "There is no tenant to compare the source tenant '$sourceTenant' with." -ErrorAction Stop
-    }
-
-    foreach ($destinationTenant in $destinationTenants)
-    {
-        $reportPath = Join-Path -Path $reportDirectory -ChildPath "DeltaReport-$sourceTenant-vs-$destinationTenant.html"
-        Write-Host "Creating delta report of '$sourceTenant' against '$destinationTenant'" -ForegroundColor Yellow
-
-        $Parameters = @{
-            Source      = $mergedConfigurations[$sourceTenant]
-            Destination = $mergedConfigurations[$destinationTenant]
-            OutputPath  = $reportPath
-            Type        = 'HTML'
-            DriftOnly   = $true
+        $destinationTenants = $mergedConfigurations.Keys | Where-Object { $_ -ne $sourceTenant } | Sort-Object
+        if (-not $destinationTenants)
+        {
+            Write-Error "There is no tenant to compare the source tenant '$sourceTenant' with." -ErrorAction Stop
         }
-        New-M365DSCDeltaReport @Parameters
 
-        Write-Host "    Delta report written to '$reportPath'." -ForegroundColor Green
+        foreach ($destinationTenant in $destinationTenants)
+        {
+            $reportPath = Join-Path -Path $reportDirectory -ChildPath "DeltaReport-$sourceTenant-vs-$destinationTenant.html"
+            Write-Host "Creating delta report of '$sourceTenant' against '$destinationTenant'" -ForegroundColor Yellow
+
+            $Parameters = @{
+                Source      = $mergedConfigurations[$sourceTenant]
+                Destination = $mergedConfigurations[$destinationTenant]
+                OutputPath  = $reportPath
+                Type        = 'HTML'
+                DriftOnly   = $true
+            }
+            New-M365DSCDeltaReport @Parameters
+
+            Write-Host "    Delta report written to '$reportPath'." -ForegroundColor Green
+        }
+    }
+    finally
+    {
+        if (Test-Path -Path $stagingDirectory)
+        {
+            Remove-Item -Path $stagingDirectory -Recurse -Force
+        }
     }
 
 }

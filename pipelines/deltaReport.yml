@@ -21,15 +21,6 @@ pool:
   vmImage: windows-latest
 
 steps:
-  - task: PowerShell@2
-    name: displayEnvVariables
-    displayName: Display Environment Variables
-    inputs:
-      targetType: inline
-      pwsh: true
-      script: |
-        dir -Path env: | Format-Table -Property Name, Value -AutoSize | Out-String | Write-Host
-
   - download: exportPipeline
     patterns: "**"
     displayName: Download Exported Tenant Configurations
