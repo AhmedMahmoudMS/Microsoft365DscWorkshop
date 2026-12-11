@@ -499,34 +499,20 @@ next, which is why the entries refer to each other.
   declare one parameter for each property of the resource, so they break when
   the resource changes. The composite resources of an array resource take
   `Items` and only show the change in the syntax comment and in the injection
-  of `Ensure`. Microsoft365DSC 2.26.1021.1 changed many resources.
-- **Evidence:** compared with the classes of 2.26.1021.1 on 2026-10-29 (method
-  and complete lists in
-  [upstream-changes-composite-drift.md](upstream-changes-composite-drift.md)):
-  of the 179 composite resources of 0.8.0-preview0001, 111 are unchanged, 64
-  changed and 4 wrap a resource that 2.x does not have. The resource list of
-  the generator for 2.x has 176 entries and one new composite resource. 22 of
-  the 64 lose properties, 7 scalar and 15 array composite resources. Four
-  scalar ones lose `Ensure`: `cAADSecurityDefaults`,
-  `cSPOAccessControlSettings`, `cSPOSharingSettings` and `cSPOTenantSettings`.
-  42 only gain properties. Four composite resources that this project's nodes
-  use changed: `cAADAuthorizationPolicy` loses five properties and gains
-  `DefaultUserRolePermissions` and `EnabledPreviewFeatures`,
-  `cAADSecurityDefaults` loses `Ensure`, `cAADGroup` and `cAADTenantDetails`
-  only gain properties. Of this project's configuration data exactly five keys
-  named removed properties: three on `cAADAuthorizationPolicy` and `Ensure` on
-  two SharePoint layers.
-- **Proposed change:** Pin `Microsoft365DSC` to the 2.x release in
-  `RequiredModules.psd1`, run the generator, review the changes of the
-  composite resources, update the test assets in
-  `tests/Unit/DSCResources/Assets/Config` that name removed properties or
-  resources (four assets have no resource any more), run the unit tests and
-  release. The generator wrote 89 composite resources against 2.26.1021.1
-  without an error before I stopped it (see DC365-3), and all parameter types
-  of those are plain PowerShell types (`string`, `bool`, `pscredential`,
-  `string[]`, `hashtable[]`, `hashtable`, `System.UInt32`, `int`). The
-  embedded type `MSFT_DefaultUserRolePermissions` of `cAADAuthorizationPolicy`
-  became a `hashtable` parameter.
+  of `Ensure`. Microsoft365DSC 2.26.1028.1 changed many resources.
+- **Evidence:** A complete generator run against Microsoft365DSC 2.26.1028.1
+  finished on 2026-12-08 (see DC365-3). The recorded diff versus DscConfig.M365
+  0.8.0-preview0001 is 104 unchanged, 71 changed, 4 removed because their
+  upstream resource is absent, and 1 new. The 2.26.1021.1 appendix below is an
+  earlier per-property comparison; the 2.26.1028.1 run reports seven additional
+  changed generated files whose per-resource details are not yet recorded there.
+  The compatibility engine was not installed in the measurement environment,
+  so that engine-conflict case was not exercised.
+- **Proposed change:** Keep the released 1.x pin. Defer the 2.x pin, regenerated
+  composites, their review, tests, and release until Q42 determines whether
+  composites should be retained. The measurement informs that decision but does
+  not authorize shipping 2.x.
+
 - **Tests and CI (read on 2026-10-30):** The unit test
   `tests/Unit/DSCResources/DscResources.Tests.ps1` calls
   `Initialize-DscResourceMetaInfo -ModulePath $RequiredModulesDirectory` in
@@ -562,8 +548,8 @@ next, which is why the entries refer to each other.
   keys are commented out)
 - **Remove when:** a DscConfig.M365 release is generated for 2.x, DBH-4 is
   released, and this project uses both.
-- **Status:** not filed. The changelog of `main` has no entry for 2.x on
-  2026-10-29.
+- **Status:** Deferred pending Q42; the 2.x pin and generated composites remain
+  out of PR #52.
 
 ### DC365-2: Make the generator tasks safe to run alone
 
@@ -583,7 +569,8 @@ next, which is why the entries refer to each other.
   the generation then ran. The manifest `ProjectUri` should name the
   repository that exists.
 - **Local workaround:** none
-- **Status:** not filed.
+- **Status:** Included in [PR #52](https://github.com/raandree/DscConfig.M365/pull/52)
+  from `AhmedMahmoudMS/DscConfig.M365:ahmed/dc365-2-3`; the PR is open.
 
 ### DC365-3: Reduce the cost of the generator with class-based modules
 
@@ -593,23 +580,24 @@ next, which is why the entries refer to each other.
   `.build/CreateDscCompositeResources.ps1`. For every composite resource it
   runs `Get-Module -Name <module> -ListAvailable` and
   `Get-DscResourceProperty`.
-- **Evidence:** the generator against Microsoft365DSC 2.26.1021.1 on a 16 GB
-  machine wrote 89 of 176 composite resources in 31 minutes. It needed about
-  10 seconds per composite resource at first and about 50 seconds later, wrote
-  nothing for more than 5 minutes at the end, and had a working set of 11.9 GB
-  when I stopped it. The module listing costs 1.4 to 2.6 seconds per call and
-  `Get-DscResourceProperty` 1.4 to 1.9 seconds, so the 176 composite resources
-  need about 10 to 15 minutes in these two calls alone. In isolated tests
-  neither call grew the memory (12 calls of `Get-DscResourceProperty`: 540 to
-  810 MB; 8 module listings: 310 to 460 MB), and the re-import of
-  `DscBuildHelpers` with `-Force` costs 0.01 seconds. The cause of the growth
-  is not isolated. The generator session had no pinned engine, so it loaded
-  the M365DSC engine (SDP-4), which the isolated tests did not.
-- **Proposed change:** List the module once per run instead of once per
-  composite resource. Run the generator with one DSC engine, and check whether
-  the memory then stays flat. Neither is verified.
+- **Evidence:** On 2026-12-08, both generator tasks completed 176/176 against
+  Microsoft365DSC 2.26.1028.1 on a Windows Server 2022 lab VM (4 cores/8 logical
+  processors, 32 GB RAM, PowerShell 7.6.10; PSDesiredStateConfiguration 2.0.8,
+  DscBuildHelpers 0.4.0, and Sampler 0.121.0). Before the memory fix, the run
+  took 19m17 and peaked at 27.8 GB working set. Importing DscBuildHelpers once
+  per run completed in 3m45; peak working set was 1.61 GB (1.46 GB private
+  bytes). Re-importing it with `-Force` per composite retained about 0.16 GB per
+  module instance. Output was identical with and without the memory fix, and no
+  files were written outside the repo. Only PSDesiredStateConfiguration 2.0.8
+  was loaded; the M365DSC compatibility engine was not installed, so the conflict
+  path was not tested.
+- **Proposed change:** List modules once per run, use the configured single DSC
+  engine before discovery, initialize Sampler task variables so each task runs
+  alone, and import DscBuildHelpers once instead of using `-Force` for each
+  composite. These changes are in [PR #52](https://github.com/raandree/DscConfig.M365/pull/52).
 - **Local workaround:** none
-- **Status:** not filed.
+- **Status:** [PR #52](https://github.com/raandree/DscConfig.M365/pull/52) is open
+  from `AhmedMahmoudMS/DscConfig.M365:ahmed/dc365-2-3`; no release yet.
 
 ## M365DSC.PSDesiredStateConfiguration
 
