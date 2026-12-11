@@ -3,9 +3,23 @@
 This is the evidence for entry DC365-1 of
 [upstream-changes.md](upstream-changes.md). DscConfig.M365 0.8.0-preview0001 was
 generated for Microsoft365DSC 1.26.819.1. The tables compare its 179 composite
-resources with the DSC resources of Microsoft365DSC 2.26.1021.1. It is a
-snapshot of 2026-10-29. After the generator has run for 2.x, its own diff
-replaces these tables.
+resources with the DSC resources of Microsoft365DSC 2.26.1021.1. It is a snapshot of 2026-10-29. A 2.26.1028.1 run is summarized below; the
+tables remain an earlier per-resource snapshot until that newer diff is fully
+reviewed and itemized.
+
+
+## 2.26.1028.1 generator run (2026-12-08)
+
+Both generator tasks completed 176/176 using Microsoft365DSC 2.26.1028.1. The
+reported comparison with DscConfig.M365 0.8.0-preview0001 lists 104 unchanged,
+71 changed, 4 removed because the upstream resource is absent, and 1 new. The
+run also reports seven additional changed generated files beyond the existing
+2.26.1021.1 appendix; their per-resource details have not yet been itemized.
+Accordingly, the method, tables, and resource lists below remain specific to
+the 2.26.1021.1 snapshot and must not be read as detailed 2.26.1028.1 results.
+The M365DSC compatibility engine was not installed in the measurement
+environment, so the competing-engine case was not tested. The environment and
+memory measurements are recorded under DC365-3 in [upstream-changes.md](upstream-changes.md).
 
 ## Method
 
