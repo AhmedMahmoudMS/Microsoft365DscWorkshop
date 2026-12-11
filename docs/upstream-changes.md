@@ -672,6 +672,25 @@ next, which is why the entries refer to each other.
 - **Local workaround:** none
 - **Status:** not filed.
 
+
+## WP7 lab findings (2026-12-08)
+
+- **Evaluation-rule generation:** In Microsoft365DSC 2.26.1028.1,
+  `Get-M365DSCEvaluationRulesForConfiguration` emits `ResourceName`, while
+  generated rule files require `ResourceTypeName`; the generated files do not
+  compile until corrected. This is fixed upstream in 2.26.1125.1. Recheck the
+  fix when the blueprint pin moves; no local patch is proposed.
+- **AADGroupsSettings:** The earlier lab failure was not reproduced on the
+  2.26.1028.1 branch because the `Group.Unified` setting already existed, so
+  `Set()` was skipped. A code-level concern remains for tenants without the
+  setting (`New-MgBetaDirectorySetting` output is discarded, and
+  `[Boolean]::Parse` may fail on an empty value). No workaround is proposed;
+  a request for an empty-tenant reproduction is awaiting Raimund's decision.
+- **PowerShell Gallery download:** The first export run failed while downloading
+  `sampler.0.120.1.nupkg` after an HTTP 500 response; a rerun passed. A retry
+  around dependency downloads was proposed for `update/2610`, but is awaiting
+  maintainer approval; no follow-up PR has been filed.
+
 ## Findings that need no change
 
 - `TestDscResources` of Sampler.DscPipeline is a no-op ("Not implemented yet"),
